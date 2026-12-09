@@ -19,6 +19,7 @@ static void usage() {
         "       jww2dxf --rewrite input.jww output.jww\n"
         "  -o FILE        output file (default: input with .dxf, '-' for stdout)\n"
         "  --json         dump the parsed drawing as JSON instead of DXF\n"
+        "  --json-full    --json with every header value and what is kept for writing back\n"
         "  --r12          write DXF R12 (AC1009)\n"
         "  --r2000        write DXF R2000 (AC1015, Shift_JIS text; default)\n"
         "  --utf8         write DXF R2007 (AC1021, UTF-8 text)\n"
@@ -135,12 +136,13 @@ int main(int argc, char** argv) {
     }
 #endif
     std::string in, out;
-    bool json = false, quiet = false, check = false, strict = false, merge = false, rewrite = false;
+    bool json = false, quiet = false, check = false, strict = false, merge = false, rewrite = false, json_full = false;
     double tol = 0;
     jww::DxfOptions opt;
     for (int i = 1; i < argc; i++) {
         const char* a = argv[i];
         if (!std::strcmp(a, "--json")) json = true;
+        else if (!std::strcmp(a, "--json-full")) json = json_full = true;
         else if (!std::strcmp(a, "--r12")) opt.version = jww::DxfOptions::R12;
         else if (!std::strcmp(a, "--r2000")) opt.version = jww::DxfOptions::R2000;
         else if (!std::strcmp(a, "--utf8")) opt.version = jww::DxfOptions::R2007;
@@ -235,7 +237,7 @@ int main(int argc, char** argv) {
     }
     std::FILE* f = out == "-" ? stdout : jww::u8fopen(out, "wb");
     if (!f) { std::fprintf(stderr, "jww2dxf: cannot write %s\n", out.c_str()); return 1; }
-    if (json) jww::write_json(f, dw, &chk);
+    if (json) jww::write_json(f, dw, &chk, json_full);
     else jww::write_dxf(f, dw, opt);
     bool err = std::ferror(f);
     if (f != stdout) err |= std::fclose(f) != 0;

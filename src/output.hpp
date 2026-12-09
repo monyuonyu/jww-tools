@@ -51,7 +51,8 @@ std::string dxf_layer_name(const Drawing& dw, int key);
 // DXF model space position of a point of a top-level figure.
 Pt dxf_point(const Drawing& dw, const DxfOptions& opt, const Base& b, Pt p);
 
-void write_json(std::FILE* f, const Drawing& dw, const CheckResult* check = nullptr);
+// full: also every header value ("header", keyed by member path), the class schemas and what is kept for writing.
+void write_json(std::FILE* f, const Drawing& dw, const CheckResult* check = nullptr, bool full = false);
 void write_dxf(std::FILE* f, const Drawing& dw, const DxfOptions& opt);
 
 }  // namespace jww

@@ -175,11 +175,15 @@ struct Drawing {
 // (e.g. a figure list that was not read to the end).
 std::vector<uint8_t> write_buffer(const Drawing& dw);
 void write_file(const std::string& path, const Drawing& dw);
-// A new empty drawing as Jw_cad 10 makes it: data version 700, Unicode strings, A3, all layer
-// groups at 1/1 (see new_drawing() in jww_write.cpp for where each default comes from).
-Drawing new_drawing();
+// A new empty drawing as Jw_cad 10 writes it: data version 700, Unicode strings, A3, all layer
+// groups at 1/1, write group 0 (src/jww_defaults.inc says where each value comes from).
+// format "jws": an empty symbol (no header; origin (0,0); call update_jws_extent before writing).
+Drawing new_drawing(const std::string& format = "jww");
 // .jws: sets jws_extent from the figures (Jw_cad: the box around the figures and the origin).
 void update_jws_extent(Drawing& dw);
+// Appends the six setting texts ("Printer_Orientation = 0", ... at (0,-1000), pen 9) that Jw_cad 10
+// writes at the end of every drawing it saves.
+void append_setting_texts(Drawing& dw);
 // Adds a block definition and returns its number (1 + the largest number in use).
 uint32_t add_block(Drawing& dw, BlockDef bd);
 

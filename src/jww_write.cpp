@@ -5,13 +5,18 @@
 #include "jww.hpp"
 #include "jww_io.hpp"
 
+#include <algorithm>
+#include <cmath>
 #include <cstring>
+#include <functional>
 #include <map>
 #include <stdexcept>
 
 namespace jww {
 
 namespace {
+
+constexpr double kPi = 3.14159265358979323846;
 
 class Out {
 public:
@@ -164,6 +169,83 @@ std::vector<uint8_t> write_buffer(const Drawing& dw) {
     }
     o.bytes(dw.trailing);
     return std::move(o.b);
+}
+
+Drawing new_drawing(const std::string& format) {
+    Drawing d;
+    if (format != "jww" && format != "jws") throw std::runtime_error("unknown format '" + format + "'");
+    d.format = format;
+    d.version = 700;          // Jw_cad 10 still writes data version 700
+    d.unicode_strings = true; // ... with Unicode strings (0xFF 0xFFFE prefix), also in symbols
+    d.header_complete = true;
+    if (format == "jws") {
+        d.paper = kNoPaper;
+        for (auto& g : d.groups) g.scale = 1;
+        return d;
+    }
+    d.image_count = true;     // Jw_cad 10 always writes the embedded image count
+#include "jww_defaults.inc"
+    return d;
+}
+
+void append_setting_texts(Drawing& dw) {
+    // Jw_cad 10 appends these to every drawing it saves (all 83 drawings it saved in the ezjww
+    // samples end with them): application settings as text on pen 9 at (0,-1000), on the write layer.
+    static const char* settings[] = {"Printer_Orientation = 0", "Printer_PaperSize = 0", "Printer_D2dBMP = 0",
+                                     "Printer_BmpZENTAI = 0", "View_Direct2d = 1", "Draw_BmpTOUKA = 1"};
+    for (const char* s : settings) {
+        Entity t;
+        t.kind = Kind::Text;
+        t.b.pen_style = 9;
+        t.b.pen_color = 9;
+        t.b.glayer = uint16_t(dw.write_glayer & 15);
+        t.b.layer = uint16_t(dw.groups[dw.write_glayer & 15].write_layer & 15);
+        t.p[0] = t.p[1] = {0, -1000};
+        t.text_type = 1;
+        t.size_x = t.size_y = 3;
+        t.spacing = 0.5;
+        t.font = "ＭＳ ゴシック";
+        t.str = s;
+        dw.ents.push_back(t);
+    }
+}
+
+uint32_t add_block(Drawing& dw, BlockDef bd) {
+    uint32_t n = 0;
+    for (auto& b : dw.blocks) n = std::max(n, b.number);
+    bd.number = n + 1;
+    dw.blocks.push_back(std::move(bd));
+    return n + 1;
+}
+
+void update_jws_extent(Drawing& dw) {
+    double e[4] = {dw.jws_origin.x, dw.jws_origin.y, dw.jws_origin.x, dw.jws_origin.y};
+    auto add = [&](Pt p) {
+        if (!std::isfinite(p.x) || !std::isfinite(p.y)) return;
+        e[0] = std::min(e[0], p.x); e[1] = std::min(e[1], p.y);
+        e[2] = std::max(e[2], p.x); e[3] = std::max(e[3], p.y);
+    };
+    std::function<void(const Entity&)> fig = [&](const Entity& f) {
+        switch (f.kind) {
+            case Kind::Line: add(f.p[0]); add(f.p[1]); break;
+            case Kind::Arc: {
+                bool full = f.full || std::fabs(f.sweep) >= 2 * kPi - 1e-12;
+                int n = 256;
+                for (int i = 0; i <= n; i++) {
+                    double t = full ? 2 * kPi * i / n : f.start + f.sweep * i / n;
+                    double x = f.r * std::cos(t), y = f.r * f.flat * std::sin(t);
+                    add({f.p[0].x + x * std::cos(f.tilt) - y * std::sin(f.tilt), f.p[0].y + x * std::sin(f.tilt) + y * std::cos(f.tilt)});
+                }
+                break;
+            }
+            case Kind::Point: case Kind::Block: add(f.p[0]); break;
+            case Kind::Text: add(f.p[0]); add(f.p[1]); break;
+            case Kind::Solid: if (f.b.pen_style < 101) for (auto& p : f.p) add(p); else add(f.p[0]); break;
+            case Kind::Dim: for (auto& s : f.sub) if (s.kind == Kind::Line) fig(s); break;
+        }
+    };
+    for (auto& f : dw.ents) fig(f);
+    std::copy(e, e + 4, dw.jws_extent);
 }
 
 void write_file(const std::string& path, const Drawing& dw) {

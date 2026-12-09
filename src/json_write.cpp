@@ -60,9 +60,76 @@ void ent(std::FILE* f, const Entity& e) {
     }
     std::fputc('}', f);
 }
+// Every header value, keyed by its C++ member path ("hd.sunpou[0]", "pens[101].name", ...).
+class Flat {
+public:
+    explicit Flat(std::FILE* f) : f_(f) {}
+    void key(const std::string& k) { std::fputs(first_ ? "\n" : ",\n", f_); first_ = false; js(f_, k); std::fputc(':', f_); }
+    void v(const std::string& k, uint32_t x) { key(k); std::fprintf(f_, "%u", x); }
+    void v(const std::string& k, int32_t x) { key(k); std::fprintf(f_, "%d", x); }
+    void v(const std::string& k, double x) { key(k); num(f_, x); }
+    void v(const std::string& k, const std::string& x) { key(k); js(f_, x); }
+    template <class T, size_t N> void a(const std::string& k, const T (&x)[N], size_t from = 0) {
+        for (size_t i = from; i < N; i++) v(k + "[" + std::to_string(i) + "]", x[i]);
+    }
+private:
+    std::FILE* f_;
+    bool first_ = true;
+};
+
+void header_json(std::FILE* f, const Drawing& dw) {
+    Flat o(f);
+#define V(x) o.v(#x, dw.x)
+#define A(x, from) o.a(#x, dw.x, from)
+    if (dw.format == "jws") {  // a symbol has no header, only these
+        for (int g = 0; g < 16; g++) o.v("groups[" + std::to_string(g) + "].scale", dw.groups[g].scale);
+        V(jws_origin.x); V(jws_origin.y); A(jws_extent, 0);
+        return;
+    }
+    V(paper); V(write_glayer);
+    for (int g = 0; g < 16; g++) {
+        std::string G = "groups[" + std::to_string(g) + "]";
+        const LayerGroup& L = dw.groups[g];
+        o.v(G + ".state", L.state); o.v(G + ".write_layer", L.write_layer); o.v(G + ".scale", L.scale);
+        o.v(G + ".protect", L.protect); o.v(G + ".name", L.name);
+        for (int l = 0; l < 16; l++) {
+            std::string Y = G + ".layers[" + std::to_string(l) + "]";
+            o.v(Y + ".state", L.layers[l].state); o.v(Y + ".protect", L.layers[l].protect); o.v(Y + ".name", L.layers[l].name);
+        }
+    }
+    A(hd.dummy1, 0); A(hd.sunpou, 0); V(hd.dummy2); V(max_draw_width);
+    V(hd.prt_origin_x); V(hd.prt_origin_y); V(hd.prt_scale); V(hd.prt_set); V(hd.memori_mode); V(hd.memori_min_dot);
+    V(hd.memori_x); V(hd.memori_y); V(hd.memori_ref_x); V(hd.memori_ref_y);
+    V(hd.kage_level); V(hd.kage_lat); V(hd.kage_9_15); V(hd.kabe_kage_level); V(hd.tenku_level); V(hd.tenku_r2); V(hd.mm_3d);
+    V(hd.view_scale); V(hd.view_x); V(hd.view_y); V(hd.range_scale); V(hd.range_x); V(hd.range_y);
+    A(hd.jump_scale, 1); A(hd.jump_x, 1); A(hd.jump_y, 1); A(hd.jump_glayer, 1);
+    A(hd.moji_dm, 0); V(hd.moji_lndm1); V(hd.moji_bg); A(hd.fukusen, 0); V(hd.ryougawa_tome);
+    V(hd.draw_gamen_ten); V(hd.draw_prt_ten); V(hd.bitmap_first); V(hd.gyaku_draw); V(hd.gyaku_search);
+    V(hd.color_print); V(hd.lay_jun_print); V(hd.col_jun_print); V(hd.prt_renzoku); V(hd.prt_kyoutsuu_gray); V(prt_disp_only);
+    V(hd.draw_time); V(hd.eye_init); A(hd.eye_h, 0); V(hd.eye_z1); V(hd.eye_y1); V(hd.eye_z2); V(hd.eye_y2); V(hd.eye_v3);
+    V(hd.sen_nagasa); V(hd.box_x); V(hd.box_y); V(hd.en_hankei); V(hd.solid_ninni); V(solid_color_default);
+    for (auto& [n, p] : dw.pens) {
+        std::string P = "pens[" + std::to_string(n) + "]";
+        o.v(P + ".color", p.color); o.v(P + ".width", p.width); o.v(P + ".prt_color", p.prt_color);
+        o.v(P + ".prt_width", p.prt_width); o.v(P + ".prt_point_r", p.prt_point_r);
+        if (n >= 100) o.v(P + ".name", p.name);
+    }
+    for (auto& [n, t] : dw.ltypes) {
+        std::string T = "ltypes[" + std::to_string(n) + "]";
+        o.v(T + ".pattern", t.pattern); o.v(T + ".unit_dot", t.unit_dot); o.v(T + ".pitch", t.pitch); o.v(T + ".prt_pitch", t.prt_pitch);
+        if (n >= 11 && n <= 15) o.v(T + ".prt_rand_wide", t.prt_rand_wide);
+        if (n >= 30) { o.v(T + ".name", t.name); o.v(T + ".segments", t.segments); o.a(T + ".seg", t.seg); }
+    }
+    A(moji_x, 1); A(moji_y, 1); A(moji_d, 1); A(moji_col, 1);
+    V(hd.moji_size_x); V(hd.moji_size_y); V(hd.moji_kankaku); V(hd.moji_color); V(hd.moji_shu);
+    V(hd.moji_seiri_gyoukan); V(hd.moji_seiri_suu); V(hd.moji_zure_on); A(hd.moji_zure_x, 0); A(hd.moji_zure_y, 0);
+#undef V
+#undef A
+}
+
 }  // namespace
 
-void write_json(std::FILE* f, const Drawing& dw, const CheckResult* check) {
+void write_json(std::FILE* f, const Drawing& dw, const CheckResult* check, bool full) {
     std::fprintf(f, "{\"format\":\"%s\",\"version\":%u,\"memo\":", dw.format.c_str(), dw.version);
     js(f, dw.memo);
     std::fprintf(f, ",\"paper\":%u,\"write_glayer\":%u,\"header_complete\":%s,\"list_found_by_scan\":%s,\"unicode_strings\":%s,\n\"groups\":[",
@@ -142,6 +209,27 @@ void write_json(std::FILE* f, const Drawing& dw, const CheckResult* check) {
                     break;
             }
             std::fputc('}', f);
+        }
+        std::fputc(']', f);
+    }
+    if (full) {
+        std::fputs(",\n\"header\":{", f);
+        header_json(f, dw);
+        std::fputs("},\n\"classes\":[", f);
+        for (size_t i = 0; i < dw.classes.size(); i++) {
+            std::fputs(i ? "," : "", f);
+            std::fputc('[', f); js(f, dw.classes[i].first); std::fprintf(f, ",%u]", dw.classes[i].second);
+        }
+        std::fprintf(f, "],\n\"raw_strings\":%zu,\"raw_header\":%zu,\"image_count\":%s,\"trailing\":%zu,\"unwritable\":[",
+                     dw.raw_strings.size(), dw.raw_header.size(), dw.image_count ? "true" : "false", dw.trailing.size());
+        for (size_t i = 0; i < dw.unwritable.size(); i++) { if (i) std::fputc(',', f); js(f, dw.unwritable[i]); }
+        std::fputs("],\n\"block_suffixes\":[", f);
+        for (size_t i = 0; i < dw.blocks.size(); i++) { if (i) std::fputc(',', f); js(f, dw.blocks[i].sfig_suffix); }
+        std::fputs("],\n\"image_data\":[", f);
+        for (size_t i = 0; i < dw.images.size(); i++) {  // FNV-1a of the bytes, to compare
+            uint64_t hsh = 1469598103934665603ULL;
+            for (uint8_t c : dw.images[i].data) { hsh ^= c; hsh *= 1099511628211ULL; }
+            std::fprintf(f, "%s\"%016llx\"", i ? "," : "", (unsigned long long)hsh);
         }
         std::fputc(']', f);
     }
