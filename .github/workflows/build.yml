@@ -32,15 +32,15 @@ jobs:
           EOF
           cmake -S . -B build-win -G Ninja -DCMAKE_TOOLCHAIN_FILE=$PWD/mingw.cmake -DJWW_STATIC=ON
           cmake --build build-win
-          x86_64-w64-mingw32-objdump -p build-win/jww2dxf.exe | grep 'DLL Name'
+          for e in jww2dxf dxf2jww; do x86_64-w64-mingw32-objdump -p build-win/$e.exe | grep 'DLL Name'; done
       - name: Package
         run: |
           ver=${GITHUB_REF_NAME#v}
           [ "$GITHUB_REF_TYPE" = tag ] || ver=dev
           mkdir -p dist/jww-tools-$ver-linux-x86_64 dist/jww-tools-$ver-windows-x86_64
           for d in dist/jww-tools-$ver-*; do cp LICENSE README.md README.ja.md README.zh-CN.md $d/; done
-          cp build/jww2dxf dist/jww-tools-$ver-linux-x86_64/
-          cp build-win/jww2dxf.exe dist/jww-tools-$ver-windows-x86_64/
+          cp build/jww2dxf build/dxf2jww dist/jww-tools-$ver-linux-x86_64/
+          cp build-win/jww2dxf.exe build-win/dxf2jww.exe dist/jww-tools-$ver-windows-x86_64/
           cd dist
           tar czf jww-tools-$ver-linux-x86_64.tar.gz jww-tools-$ver-linux-x86_64
           zip -qr jww-tools-$ver-windows-x86_64.zip jww-tools-$ver-windows-x86_64

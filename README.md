@@ -6,6 +6,7 @@
 symbols `.jws`) to DXF, so that free CAD programs such as FreeCAD, LibreCAD or QCAD can
 open them. Jw_cad is a popular Japanese freeware 2D CAD; many drawings exchanged by
 Japanese companies are `.jww` files that other programs cannot read.
+`dxf2jww` goes the other way: DXF to `.jww`.
 
 It is a small C++17 program without dependencies (one static executable for Windows and
 Linux). The reader is written from the format description that Jw_cad's author publishes
@@ -26,6 +27,8 @@ page (one file each; the Windows build is not signed, SmartScreen may warn).
 jww2dxf drawing.jww                 # writes drawing.dxf (DXF R2000, Shift_JIS text)
 jww2dxf drawing.jww out.dxf --utf8  # DXF R2007 with UTF-8 text
 jww2dxf --json drawing.jww          # dump everything that was read, as JSON
+jww2dxf --rewrite drawing.jww copy.jww   # read and write back (byte for byte the same)
+dxf2jww drawing.dxf                 # writes drawing.jww (see "DXF to Jw_cad" below)
 ```
 
 | Option | |
@@ -43,6 +46,8 @@ jww2dxf --json drawing.jww          # dump everything that was read, as JSON
 | `--strict` | with `--check`: exit status 4 if duplicates or overlaps were found |
 | `--tol MM` | tolerance for `--check` and `--merge-collinear`, in DXF millimetres (default: 1e-6 of the drawing's extent, at least 0.0001) |
 | `--merge-collinear` | write collinear lines that overlap or touch as one line (see below) |
+| `--json-full` | `--json` plus every header value, class schemas and the other details kept for writing back |
+| `--rewrite IN OUT` | write the drawing back as `.jww`/`.jws` (no DXF); every drawing we have is written back byte for byte the same |
 | `-q` | no warnings |
 
 Exit status: 0 = converted, 1 = cannot read, 3 = the figure list could not be read to the end (the DXF has what was read),
@@ -84,6 +89,56 @@ The tolerance is absolute, in the DXF's millimetres; the default is one milliont
 same layer with the same line type, colour and width (and not pieces of a curve). The merged line takes the place
 of the first of them, with the outermost end points; the others are left out. A run that bends by more than the
 tolerance is left as drawn. It is off by default: without it the DXF is the same, byte for byte, as with 0.1.0.
+
+## DXF to Jw_cad (dxf2jww)
+
+```
+dxf2jww plan.dxf                    # writes plan.jww: A3, the smallest usual scale that fits
+dxf2jww plan.dxf -o plan.jww --scale 1/50 --paper A2
+dxf2jww part.dxf part.jws --scale 1 # a symbol (図形登録) file
+```
+
+ASCII DXF R12 and R2000–R2018 (AC1009–AC1032; binary DXF is not read). Text is UTF-8 from R2007
+(AC1021) on, otherwise in `$DWGCODEPAGE` (Shift_JIS, or Windows-1252); `\U+XXXX` escapes are
+decoded. The result is a version 700 drawing (Jw_cad 10) with Jw_cad 10's defaults; Jw_cad 10's
+own setting texts (`Printer_Orientation = 0`, … at (0, −1000)) are appended, as Jw_cad does.
+
+| Option | |
+|---|---|
+| `-o FILE` | output (default: the input with `.jww`; a `.jws` name writes a symbol) |
+| `--scale N` (or `1/N`) | layer group scale 1/N (default: the smallest usual scale — 1, 2, 2.5, 5, 10, 20, 25, 30, 40, 50, 60, 100, … — that puts the drawing on the sheet) |
+| `--paper SIZE` | A0–A4, 2A–5A (default A3) |
+| `--center` | the DXF origin is the centre of the sheet (inverse of `jww2dxf --center`); default: the lower-left corner (inverse of `jww2dxf`) |
+| `--fit` | move the drawing to the centre of the sheet |
+| `--explode` | expand blocks instead of making Jw_cad blocks |
+| `--text-factor F` | Jw_cad character height = DXF text height ÷ F (default 1; 0.83 undoes Jw_cad's own DXF export) |
+| `--spline-tol MM` | splines and curved hatch edges: largest chord error on paper (default 0.01 mm) |
+| `--sxf-colors` | colours other than ACI 1–9 become SXF colours (exact RGB) instead of the nearest pen 1–9 |
+| `--layers MODE` | `auto` (default), `order` (DXF layers in order of first use), `jw` (`jww2dxf`'s `0A_…` names back to their group and layer) |
+| `--encoding E` | `utf8`, `cp932` or `cp1252` instead of what the DXF says |
+| `--unit MM` | millimetres per drawing unit (default from `$INSUNITS`, else 1) |
+| `--no-settings` | do not append the setting texts |
+| `-q` | no summary on stderr |
+
+| DXF | Jw_cad |
+|---|---|
+| `LINE`, `LEADER` | lines |
+| `CIRCLE`, `ARC`, `ELLIPSE` (circles in a tilted plane become ellipses) | circle / arc (tilted and flattened ones too) |
+| `POINT` | point |
+| `LWPOLYLINE`, `POLYLINE` | lines; bulges become arcs (widths are not kept) |
+| `SPLINE` (control or fit points) | lines within `--spline-tol` |
+| `TEXT`, `MTEXT` (one Jw_cad text per line; formatting codes removed), visible `ATTRIB`s | text at the place the alignment gives: height, width factor, angle, italic; `%%c` `%%d` `%%p` become φ ° ± |
+| `SOLID`, `TRACE`, `3DFACE`, `HATCH` with a solid fill (holes, arcs and ellipse edges) | solids (circles and rings as Jw_cad's circle solids); RGB as true colour |
+| `INSERT` (nested, scaled, rotated, mirrored, arrays) | blocks; shear or `--explode`: expanded figures |
+| `DIMENSION` | the figures of its block |
+| layers | the 16 × 16 layers in order of first use (group 0 layer 0, 1, …, then group 1, …), named after the DXF layer; off/frozen layers hidden; `jww2dxf`'s `0A_…` names go back to their group and layer; more than 256 layers: the rest share group F layer F (said on stderr) |
+| colours (ACI, by layer, by block) | pens: ACI 1 red→8, 2 yellow→4, 3 green→3, 4 cyan→1, 5 blue→6, 6 magenta→5, 7 / 0→2, 8 / 9 grey→9, the rest the nearest pen colour (or SXF colours) |
+| line types | Jw_cad's line types by name (`jww2dxf`'s names), else by dash pattern (dotted, dashed, chain, double chain) |
+| line weights | per-figure widths in 1/100 mm (Jw_cad's 「線幅を1/100mm単位とする」) |
+
+`IMAGE` becomes Jw_cad's image link (`^@BM` text) to the same file. Skipped and counted in the
+summary: everything else (`XLINE`, `RAY`, `MLINE`, `WIPEOUT`, `TOLERANCE`, 3D solids, …),
+hatches with a pattern (their boundary is not drawn), invisible attributes and paper space.
 
 ## What is converted
 
@@ -135,13 +190,37 @@ Deliberate differences from Jw_cad's export: colours use the usual ACI numbers (
 `--text-factor 0.83` to get the same), text width is kept as a width factor, layer names also
 contain the layer group name, and images become `IMAGE` entities instead of `^@BM` text.
 
+### Writing .jww and dxf2jww
+
+- **Writing back.** 1,167 drawings (479 `.jww`, 688 `.jws`; versions 65, 220, 230, 300, 351, 420,
+  600, 700) read and written with `--rewrite`: all 1,167 byte for byte the same (`tests/rewrite.cmake`
+  does the same for `tests/data`).
+- **New drawings** use defaults taken from 80 drawings Jw_cad 10.02 saved (the most common value of
+  every header field; `tools/defaults/gen_defaults.py`). A new drawing with the setting texts,
+  compared with an empty drawing Jw_cad 10 saved: only the layer names ("0", "Defpoints"), the editing time and the
+  unit and pitch of one SXF line type differ.
+- **dxf2jww, synthetic DXFs** (`tools/roundtrip/synth.py`: every entity type, blocks nested, scaled,
+  rotated and mirrored, BYBLOCK/BYLAYER, Japanese text, R12/R2000/R2018) converted and read back with
+  `jww2dxf`, then compared with the input by `tools/roundtrip/dxfcompare.py` (ezdxf): every line,
+  arc, point and text found at its place with its layer and colour; spline samples within the
+  tolerance; filled areas equal (within 0.03 % where arcs become polygons). `%%c` is written as φ
+  (ezdxf shows Ø).
+- **dxf2jww, the corpus** (`tools/roundtrip/corpus.py`): each of the 1,167 drawings → `jww2dxf` →
+  `dxf2jww` (same scale and paper) → compared with the original figure by figure. Of 272,817
+  figures, 99.82 % come back at the same place (1e-4 mm on paper) with the same kind, and 95.6 %
+  (with `--sxf-colors`; 94.7 % without) also with the same layer group, layer, pen and line type.
+  What does not come back is what `jww2dxf`'s DXF does not carry: the base point of texts (10,695
+  texts), pen 7 (ACI 4 is also pen 1; 568), SXF line types (89), the extra parts of dimensions,
+  `・`-padded texts (written as "Fit" text), mirrored blocks with text (expanded) and arc solids
+  (become quadrilaterals). No drawing failed.
+
 ## Building
 
 ```
 cmake -S . -B build && cmake --build build && (cd build && ctest)
 ```
 
-Options: `-DJWW_STATIC=ON` links statically. Windows builds use MinGW-w64 (see
+Options: `-DJWW_STATIC=ON` links both programs statically. Windows builds use MinGW-w64 (see
 `.github/workflows/build.yml`).
 
 ## License
