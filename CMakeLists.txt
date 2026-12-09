@@ -7,7 +7,7 @@ if(NOT CMAKE_BUILD_TYPE)
 endif()
 option(JWW_STATIC "Link the command line tools statically" OFF)
 
-add_library(jww STATIC src/inflate.cpp src/jww_read.cpp src/encoding.cpp src/json_write.cpp src/dxf_write.cpp src/check.cpp)
+add_library(jww STATIC src/inflate.cpp src/jww_read.cpp src/encoding.cpp src/json_write.cpp src/dxf_write.cpp src/check.cpp src/jww_write.cpp)
 target_include_directories(jww PUBLIC src)
 
 add_executable(jww2dxf src/main.cpp)
@@ -30,3 +30,4 @@ add_executable(check_test tests/check_test.cpp)
 target_link_libraries(check_test jww)
 add_test(NAME check COMMAND check_test)
 add_test(NAME check_cli COMMAND ${CMAKE_COMMAND} -DJWW2DXF=$<TARGET_FILE:jww2dxf> -DSRC=${CMAKE_SOURCE_DIR} -P ${CMAKE_SOURCE_DIR}/tests/check_cli.cmake)
+add_test(NAME rewrite COMMAND ${CMAKE_COMMAND} -DJWW2DXF=$<TARGET_FILE:jww2dxf> -DSRC=${CMAKE_SOURCE_DIR} -P ${CMAKE_SOURCE_DIR}/tests/rewrite.cmake)

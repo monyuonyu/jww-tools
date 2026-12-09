@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #include "jww.hpp"
+#include "jww_io.hpp"
 
 #include <algorithm>
 #include <cstdint>
@@ -93,6 +94,77 @@ std::string utf8_to_sjis(const std::string& s, bool* lossy) {
     }
     return o;
 }
+
+namespace {
+// Next code point of a UTF-8 string (lenient: also WTF-8 surrogates, overlong forms).
+uint32_t next_cp(const std::string& s, size_t& i) {
+    uint8_t c = uint8_t(s[i]);
+    uint32_t u;
+    int n;
+    if (c < 0x80) { u = c; n = 1; }
+    else if ((c >> 5) == 6) { u = c & 0x1F; n = 2; }
+    else if ((c >> 4) == 14) { u = c & 0x0F; n = 3; }
+    else { u = c & 0x07; n = 4; }
+    for (int k = 1; k < n && i + k < s.size(); k++) u = (u << 6) | (uint8_t(s[i + k]) & 0x3F);
+    i += n;
+    return u;
+}
+}  // namespace
+
+std::u16string utf8_to_utf16(const std::string& s) {
+    std::u16string o;
+    for (size_t i = 0; i < s.size();) {
+        uint32_t u = next_cp(s, i);
+        if (u >= 0x10000) {
+            o += char16_t(0xD800 + ((u - 0x10000) >> 10));
+            o += char16_t(0xDC00 + ((u - 0x10000) & 0x3FF));
+        } else
+            o += char16_t(u);
+    }
+    return o;
+}
+
+std::string utf8_to_cp932(const std::string& s, bool* lossy) {
+    std::string o;
+    for (size_t i = 0; i < s.size();) {
+        uint32_t u = next_cp(s, i);
+        if (u < 0x80) { o += char(u); continue; }
+        int e = u < 0x10000 ? lookup(kCp932Encode, u) : -1;
+        if (e >= 0) {
+            if (e > 0xFF) o += char(e >> 8);
+            o += char(e & 0xFF);
+        } else {
+            if (lossy) *lossy = true;
+            o += '?';
+        }
+    }
+    return o;
+}
+
+namespace io {
+std::vector<uint8_t> encode_cstring(const std::string& utf8, bool wide) {
+    std::vector<uint8_t> o;
+    auto len = [&](uint32_t n) {  // AfxWriteStringLength
+        if (n < 0xFF) o.push_back(uint8_t(n));
+        else if (n < 0xFFFE) { o.push_back(0xFF); o.push_back(uint8_t(n)); o.push_back(uint8_t(n >> 8)); }
+        else {
+            o.push_back(0xFF); o.push_back(0xFF); o.push_back(0xFF);
+            for (int k = 0; k < 4; k++) o.push_back(uint8_t(n >> (8 * k)));
+        }
+    };
+    if (wide) {
+        std::u16string w = utf8_to_utf16(utf8);
+        o.push_back(0xFF); o.push_back(0xFE); o.push_back(0xFF);
+        len(uint32_t(w.size()));
+        for (char16_t c : w) { o.push_back(uint8_t(c)); o.push_back(uint8_t(c >> 8)); }
+    } else {
+        std::string a = utf8_to_cp932(utf8);
+        len(uint32_t(a.size()));
+        o.insert(o.end(), a.begin(), a.end());
+    }
+    return o;
+}
+}  // namespace io
 
 std::FILE* u8fopen(const std::string& path, const char* mode) {
 #ifdef _WIN32

@@ -16,6 +16,7 @@ static void usage() {
     std::fputs(
         "jww2dxf " JWW_TOOLS_VERSION " - convert Jw_cad drawings (.jww) to DXF\n"
         "usage: jww2dxf [options] input.jww [output.dxf]\n"
+        "       jww2dxf --rewrite input.jww output.jww\n"
         "  -o FILE        output file (default: input with .dxf, '-' for stdout)\n"
         "  --json         dump the parsed drawing as JSON instead of DXF\n"
         "  --r12          write DXF R12 (AC1009)\n"
@@ -39,6 +40,8 @@ static void usage() {
         "                 extent, at least 0.0001)\n"
         "  --merge-collinear  merge collinear overlapping/touching lines (same layer,\n"
         "                 line type, colour and width) into one line in the DXF\n"
+        "  --rewrite      read the drawing and write it back as .jww/.jws (the same bytes\n"
+        "                 when nothing was changed; a test of the reader and the writer)\n"
         "  -q             quiet (no warnings)\n"
         "  --version\n",
         stderr);
@@ -132,7 +135,7 @@ int main(int argc, char** argv) {
     }
 #endif
     std::string in, out;
-    bool json = false, quiet = false, check = false, strict = false, merge = false;
+    bool json = false, quiet = false, check = false, strict = false, merge = false, rewrite = false;
     double tol = 0;
     jww::DxfOptions opt;
     for (int i = 1; i < argc; i++) {
@@ -156,6 +159,7 @@ int main(int argc, char** argv) {
             tol = std::atof(argv[++i]);
             if (!(tol > 0)) { std::fprintf(stderr, "jww2dxf: --tol needs a positive number\n"); return 2; }
         }
+        else if (!std::strcmp(a, "--rewrite")) rewrite = true;
         else if (!std::strcmp(a, "-q")) quiet = true;
         else if (!std::strcmp(a, "-o") && i + 1 < argc) out = argv[++i];
         else if (!std::strcmp(a, "--version")) { std::puts("jww2dxf " JWW_TOOLS_VERSION); return 0; }
@@ -166,6 +170,27 @@ int main(int argc, char** argv) {
         else { usage(); return 2; }
     }
     if (in.empty()) { usage(); return 2; }
+    if (rewrite) {
+        if (out.empty() || out == "-" || json) { std::fprintf(stderr, "jww2dxf: --rewrite needs an output file\n"); return 2; }
+        jww::Drawing dw;
+        try {
+            dw = jww::read_file(in);
+        } catch (const std::exception& e) {
+            std::fprintf(stderr, "jww2dxf: %s: %s\n", in.c_str(), e.what());
+            return 1;
+        }
+        if (!quiet) {
+            for (auto& w : dw.warnings) std::fprintf(stderr, "jww2dxf: %s: warning: %s\n", in.c_str(), w.c_str());
+            for (auto& w : dw.unwritable) std::fprintf(stderr, "jww2dxf: %s: warning: not written back exactly: %s\n", in.c_str(), w.c_str());
+        }
+        try {
+            jww::write_file(out, dw);
+        } catch (const std::exception& e) {
+            std::fprintf(stderr, "jww2dxf: %s: %s\n", out.c_str(), e.what());
+            return 1;
+        }
+        return 0;
+    }
     if (out.empty()) {
         if (json) out = "-";
         else {
