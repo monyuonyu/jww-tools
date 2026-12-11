@@ -24,6 +24,8 @@ static void usage() {
         "  --r2000        write DXF R2000 (AC1015, Shift_JIS text; default)\n"
         "  --utf8         write DXF R2007 (AC1021, UTF-8 text)\n"
         "  --explode      expand blocks instead of writing INSERTs\n"
+        "  --explode-dims dimension figures as lines and text (Jw_cad's own export)\n"
+        "                 instead of DIMENSION\n"
         "  --hatch        write solids (ソリッド) as HATCH instead of SOLID pieces\n"
         "  --no-images    do not write IMAGE entities (embedded images are otherwise\n"
         "                 extracted to <output>_images/)\n"
@@ -147,6 +149,7 @@ int main(int argc, char** argv) {
         else if (!std::strcmp(a, "--r2000")) opt.version = jww::DxfOptions::R2000;
         else if (!std::strcmp(a, "--utf8")) opt.version = jww::DxfOptions::R2007;
         else if (!std::strcmp(a, "--explode")) opt.explode_blocks = true;
+        else if (!std::strcmp(a, "--explode-dims")) opt.dim_entities = false;
         else if (!std::strcmp(a, "--hatch")) opt.hatch = true;
         else if (!std::strcmp(a, "--no-images")) opt.images = false;
         else if (!std::strcmp(a, "--paper")) opt.paper_units = true;

@@ -24,6 +24,7 @@ struct Dxf2JwwOptions {
     std::string encoding;        // "" = from the DXF ($ACADVER, $DWGCODEPAGE); "utf8", "cp932", "cp1252"
     double unit = 0;             // millimetres per drawing unit (0: from $INSUNITS, mm when unset)
     bool setting_texts = true;   // append Jw_cad 10's six setting texts
+    bool dims = true;            // linear DIMENSIONs as Jw_cad dimension figures (false: lines and text)
 };
 
 struct Dxf2JwwReport {

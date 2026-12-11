@@ -20,6 +20,7 @@ struct DxfOptions {
     double text_height_factor = 1.0;  // DXF text height = Jw_cad character height * factor
     bool group_scale = false;    // scale each layer group by its own scale (Jw_cad: the current group's scale for all)
     bool origin_center = false;  // keep the Jw_cad origin (paper centre) instead of the paper's lower-left corner
+    bool dim_entities = true;    // dimension figures as DIMENSION (an anonymous *D block); false: lines and text
 };
 
 // ---- drawing check (duplicate / overlapping figures) ----------------------

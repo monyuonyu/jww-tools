@@ -1317,9 +1317,97 @@ private:
         inner.expand = true;
         if (c.path->count(upper(name))) return;
         c.path->insert(upper(name));
-        for (const dxf::Record& e : it->second.ents) convert(e, inner);
+        std::vector<Entity> parts;
+        Ctx in2 = inner;
+        in2.out = &parts;
+        for (const dxf::Record& e : it->second.ents) convert(e, in2);
         c.path->erase(upper(name));
+        if (!(o_.dims && r.type == "DIMENSION" && linear_dim(r, c, b, parts)))
+            for (Entity& e : parts) emit(std::move(e), c);
         count(r.type);
+    }
+
+    // A linear (rotated / aligned) DIMENSION as Jw_cad's dimension figure (CDataSunpou): the
+    // dimension line between the feet of the two definition points, its text and the four points.
+    // The block's other parts (extension lines, arrows, ticks) stay separate figures.
+    bool linear_dim(const dxf::Record& r, const Ctx& c, const Base& b, std::vector<Entity>& parts) {
+        long kind = r.integer(70) & 7;
+        if (kind != 0 && kind != 1) return false;
+        if (!r.has(13) || !r.has(14)) return false;
+        Aff o = c.m;
+        Pt d1 = o.ap({r.num(13), r.num(23)}), d2 = o.ap({r.num(14), r.num(24)}), p10 = o.ap({r.num(10), r.num(20)});
+        Pt dir;
+        if (kind == 0) {
+            double a = r.num(50) * kPi / 180;
+            dir = o.vec({std::cos(a), std::sin(a)});
+        } else {
+            dir = sub(d2, d1);
+        }
+        double L = len2(dir);
+        if (!(L > 0)) return false;
+        dir = {dir.x / L, dir.y / L};
+        auto foot = [&](Pt p) { double t = dot2(sub(p, p10), dir); return Pt{p10.x + dir.x * t, p10.y + dir.y * t}; };
+        Pt a1 = foot(d1), a2 = foot(d2);
+        if (!(len2(sub(a2, a1)) > 0)) return false;
+        // the text: the block's text figure (the measurement as drawn); else none is made up
+        size_t ti = parts.size();
+        for (size_t i = 0; i < parts.size(); i++)
+            if (parts[i].kind == Kind::Text) { ti = i; break; }
+        if (ti == parts.size()) return false;
+        // drop the block's own drawing of the dimension line and extension lines (they are now parts)
+        auto on = [&](const Entity& e, Pt p, Pt q) {
+            auto close_to = [](Pt u, Pt v) { return len2(sub(u, v)) < 1e-6 * std::max(1.0, len2(u)); };
+            auto inside = [&](Pt x) {
+                Pt pq = sub(q, p);
+                double l = len2(pq);
+                if (!(l > 0)) return false;
+                double t = dot2(sub(x, p), pq) / (l * l);
+                Pt f = {p.x + pq.x * t, p.y + pq.y * t};
+                return t > -1e-9 && t < 1 + 1e-9 && close_to(f, x);
+            };
+            return e.kind == Kind::Line && inside(e.p[0]) && inside(e.p[1]);
+        };
+        Entity dim;
+        dim.kind = Kind::Dim;
+        dim.b = b;
+        dim.b.pen_style = 1;
+        dim.b.pen_width = 0;
+        dim.b.flag = 0x2000;
+        dim.sxf_mode = 0;
+        Entity ln;
+        ln.kind = Kind::Line;
+        ln.b = b;
+        ln.b.flag = 0x2000;
+        ln.p[0] = a1; ln.p[1] = a2;
+        Entity tx = parts[ti];
+        tx.b.flag = 0x4000;
+        // SXF mode 0 (Jw_cad's own dimensions): Jw_cad draws the line and the text only, so the
+        // extension lines stay ordinary lines (below) and the aux lines are left empty
+        Entity e1 = ln, e2 = ln;
+        e1.b.flag = e2.b.flag = 0;
+        e1.p[0] = e1.p[1] = a1;
+        e2.p[0] = e2.p[1] = a2;
+        auto point = [&](Pt p) {
+            Entity e;
+            e.kind = Kind::Point;
+            e.b = b;
+            e.b.pen_style = 1;
+            e.b.pen_width = 0;
+            e.b.flag = 0;
+            e.p[0] = p;
+            return e;
+        };
+        dim.sub = {ln, tx, e1, e2, point(a1), point(a2), point(d1), point(d2)};
+        std::vector<Entity> rest;
+        for (size_t i = 0; i < parts.size(); i++) {
+            if (i == ti) continue;
+            const Entity& e = parts[i];
+            if (on(e, a1, a2)) continue;
+            rest.push_back(std::move(parts[i]));
+        }
+        emit(std::move(dim), c);
+        for (Entity& e : rest) emit(std::move(e), c);
+        return true;
     }
 };
 

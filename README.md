@@ -35,6 +35,7 @@ dxf2jww drawing.dxf                 # writes drawing.jww (see "DXF to Jw_cad" be
 |---|---|
 | `--r12` / `--r2000` / `--utf8` | DXF R12 (AC1009) / R2000 (AC1015, default) / R2007 (AC1021, UTF-8) |
 | `--explode` | expand blocks instead of writing `INSERT`s |
+| `--explode-dims` | dimension figures as their line and text (as Jw_cad's own export) instead of `DIMENSION` |
 | `--hatch` | write solids (ソリッド) as `HATCH` instead of `SOLID` pieces |
 | `--group-scale` | scale each layer group by its own scale (default: like Jw_cad, all groups at the scale of the current group) |
 | `--center` | keep Jw_cad's origin (centre of the sheet); default: like Jw_cad, the lower-left corner of the sheet is (0,0) |
@@ -111,6 +112,7 @@ own setting texts (`Printer_Orientation = 0`, … at (0, −1000)) are appended,
 | `--center` | the DXF origin is the centre of the sheet (inverse of `jww2dxf --center`); default: the lower-left corner (inverse of `jww2dxf`) |
 | `--fit` | move the drawing to the centre of the sheet |
 | `--explode` | expand blocks instead of making Jw_cad blocks |
+| `--explode-dims` | linear dimensions as lines and text instead of Jw_cad dimension figures |
 | `--text-factor F` | Jw_cad character height = DXF text height ÷ F (default 1; 0.83 undoes Jw_cad's own DXF export) |
 | `--spline-tol MM` | splines and curved hatch edges: largest chord error on paper (default 0.01 mm) |
 | `--sxf-colors` | colours other than ACI 1–9 become SXF colours (exact RGB) instead of the nearest pen 1–9 |
@@ -130,7 +132,7 @@ own setting texts (`Printer_Orientation = 0`, … at (0, −1000)) are appended,
 | `TEXT`, `MTEXT` (one Jw_cad text per line; formatting codes removed), visible `ATTRIB`s | text at the place the alignment gives: height, width factor, angle, italic; `%%c` `%%d` `%%p` become φ ° ± |
 | `SOLID`, `TRACE`, `3DFACE`, `HATCH` with a solid fill (holes, arcs and ellipse edges) | solids (circles and rings as Jw_cad's circle solids); RGB as true colour |
 | `INSERT` (nested, scaled, rotated, mirrored, arrays) | blocks; shear or `--explode`: expanded figures |
-| `DIMENSION` | the figures of its block |
+| `DIMENSION` | linear (rotated, aligned): a dimension figure (寸法図形: its line and text), the block's extension lines and arrows as figures; others: the figures of its block |
 | layers | the 16 × 16 layers in order of first use (group 0 layer 0, 1, …, then group 1, …), named after the DXF layer; off/frozen layers hidden; `jww2dxf`'s `0A_…` names go back to their group and layer; more than 256 layers: the rest share group F layer F (said on stderr) |
 | colours (ACI, by layer, by block) | pens: ACI 1 red→8, 2 yellow→4, 3 green→3, 4 cyan→1, 5 blue→6, 6 magenta→5, 7 / 0→2, 8 / 9 grey→9, the rest the nearest pen colour (or SXF colours) |
 | line types | Jw_cad's line types by name (`jww2dxf`'s names), else by dash pattern (dotted, dashed, chain, double chain) |
@@ -149,13 +151,13 @@ hatches with a pattern (their boundary is not drawn), invisible attributes and p
 | point (点), temporary point (仮点) | `POINT` |
 | text (文字): font, size, angle, italic, vertical text style, `^` | `TEXT` (Shift_JIS or UTF-8; characters missing in CP932 as `\U+XXXX`) |
 | text padded with `・` (均等割付) | `TEXT` with "Fit" alignment, as Jw_cad does |
-| dimension (寸法図形) | its line and text |
+| dimension (寸法図形) | `DIMENSION` (rotated) drawn by an anonymous `*D` block of its line and text; the text is the measurement |
 | solid (ソリッド): quadrilaterals, arc/sector/segment/ring solids, any colour | `SOLID` pieces, or `HATCH` with `--hatch`; RGB colours as true colour |
 | block (ブロック), nested, scaled, rotated, mirrored | `BLOCK` + `INSERT` (mirrored blocks with text are expanded, because Jw_cad keeps text readable) |
 | image (`^@BM…`), linked or embedded (Ver.7) | `IMAGE`; embedded images are extracted to `<output>_images/` |
 | layer groups × layers (16 × 16), their names and hidden state | layers named `<group><layer>_<group name>_<layer name>`, e.g. `0A_1F_通り芯` |
 | line types 1–9, random and double-length line types | `LTYPE`s with Jw_cad's patterns |
-| pen colours 1–9 and SXF colours, line widths | ACI colours (1 cyan→4, 2 black→7, 3 green→3, 4 yellow→2, 5 magenta→6, 6 blue→5, 7→4, 8 red→1, 9 grey→8), true colours, line weights |
+| pen colours 1–9 and SXF colours, line widths | ACI colours (1 cyan→4, 2 black→7, 3 green→3, 4 yellow→2, 5 magenta→6, 6 blue→5, 7→4, 8 red→1, 9 grey→9, as Jw_cad writes it), true colours, line weights |
 
 File versions: all data versions found in the wild — 220, 230, 300, 351, 420, 600 and 700
 (Jw_cad for Windows 2.x up to the current 10.x, which still writes 700), with ANSI (Shift_JIS)

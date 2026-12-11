@@ -166,10 +166,71 @@ static void symbol() {
     EXPECT(dw.format == "jws" && dw.ents.size() == 1);
 }
 
+// Linear dimensions become Jw_cad dimension figures (line + text + points); the extension lines
+// and arrows of the dimension block stay ordinary figures.
+static void dimensions() {
+    Dxf d = header("AC1015", 4);
+    d.g(0, "SECTION").g(2, "BLOCKS");
+    // *D1: vertical (rotated 90) from (0,0)-(0,40), dimension line at x = -10
+    d.g(0, "BLOCK").g(8, "0").g(2, "*D1").g(70, 1).g(10, 0.0).g(20, 0.0);
+    d.g(0, "LINE").g(8, "A").g(10, 0.0).g(20, 0.0).g(11, -10.0).g(21, 0.0);
+    d.g(0, "LINE").g(8, "A").g(10, 0.0).g(20, 40.0).g(11, -10.0).g(21, 40.0);
+    d.g(0, "LINE").g(8, "A").g(10, -10.0).g(20, 0.0).g(11, -10.0).g(21, 40.0);
+    d.g(0, "TEXT").g(8, "A").g(10, -11.0).g(20, 20.0).g(40, 2.5).g(1, "40").g(50, 90.0);
+    d.g(0, "SOLID").g(8, "A").g(10, -10.0).g(20, 0.0).g(11, -10.5).g(21, 2.0).g(12, -9.5).g(22, 2.0).g(13, -9.5).g(23, 2.0);
+    d.g(0, "ENDBLK");
+    // *D2: aligned from (100,0) to (130,30), dimension line offset by 5 square to it
+    double o = 5 / std::sqrt(2.0);
+    d.g(0, "BLOCK").g(8, "0").g(2, "*D2").g(70, 1).g(10, 0.0).g(20, 0.0);
+    d.g(0, "LINE").g(8, "A").g(10, 100 - o).g(20, o).g(11, 130 - o).g(21, 30 + o);
+    d.g(0, "TEXT").g(8, "A").g(10, 115 - o).g(20, 15 + o).g(40, 2.5).g(1, "42.43").g(50, 45.0);
+    d.g(0, "ENDBLK");
+    d.g(0, "ENDSEC");
+    d.g(0, "SECTION").g(2, "ENTITIES");
+    d.g(0, "DIMENSION").g(8, "A").g(2, "*D1").g(10, -10.0).g(20, 40.0).g(11, -11.0).g(21, 20.0).g(70, 32)
+        .g(13, 0.0).g(23, 0.0).g(14, 0.0).g(24, 40.0).g(50, 90.0);
+    d.g(0, "DIMENSION").g(8, "A").g(2, "*D2").g(10, 130 - o).g(20, 30 + o).g(11, 115 - o).g(21, 15 + o).g(70, 33)
+        .g(13, 100.0).g(23, 0.0).g(14, 130.0).g(24, 30.0);
+    d.g(0, "ENDSEC");
+
+    Dxf2JwwOptions opt;
+    opt.scale = 1;
+    opt.setting_texts = false;
+    Dxf2JwwReport rep;
+    Drawing dw = convert(d, opt, rep);
+    EXPECT(count(dw, Kind::Dim) == 2);
+    EXPECT(count(dw, Kind::Text) == 0);
+    EXPECT(count(dw, Kind::Line) == 2);   // the extension lines of *D1
+    EXPECT(count(dw, Kind::Solid) == 1);  // its arrow
+    for (auto& e : dw.ents) {
+        if (e.kind != Kind::Dim) continue;
+        EXPECT(e.sub.size() == 8 && e.sxf_mode == 0);
+        EXPECT((e.b.flag & 0x2000) && (e.sub[0].b.flag & 0x2000) && (e.sub[1].b.flag & 0x4000));
+        const Entity& ln = e.sub[0];
+        double dx = ln.p[1].x - ln.p[0].x, dy = ln.p[1].y - ln.p[0].y;
+        if (e.sub[1].str == "40") {
+            EXPECT(near(dx, 0, 1e-9) && near(std::fabs(dy), 40, 1e-9));
+            // the base points are the measured points, square to the line ends
+            EXPECT(near(e.sub[6].p[0].y, ln.p[0].y, 1e-9) && near(e.sub[6].p[0].x - ln.p[0].x, 10, 1e-9));
+        } else {
+            EXPECT(e.sub[1].str == "42.43");
+            EXPECT(near(dx, 30, 1e-9) && near(dy, 30, 1e-9));
+        }
+        // the aux lines are empty (SXF mode 0: Jw_cad does not draw them)
+        EXPECT(e.sub[2].p[0].x == e.sub[2].p[1].x && e.sub[2].p[0].y == e.sub[2].p[1].y);
+    }
+
+    opt.dims = false;
+    Dxf2JwwReport rep2;
+    Drawing ex = convert(d, opt, rep2);
+    EXPECT(count(ex, Kind::Dim) == 0 && count(ex, Kind::Text) == 2 && count(ex, Kind::Line) == 4);
+}
+
 int main() {
     figures();
     blocks();
     symbol();
+    dimensions();
     if (failures) std::fprintf(stderr, "%d failure(s)\n", failures);
     else std::puts("dxf2jww tests passed");
     return failures ? 1 : 0;

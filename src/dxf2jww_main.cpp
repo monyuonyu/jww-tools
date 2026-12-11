@@ -27,6 +27,8 @@ static void usage() {
         "  --text-factor F  Jw_cad character height = DXF text height / F (default 1;\n"
         "                   0.83 undoes Jw_cad's own DXF export)\n"
         "  --spline-tol MM  splines and curved hatch edges: chord error on paper (default 0.01)\n"
+        "  --explode-dims   linear dimensions as lines and text (default: Jw_cad\n"
+        "                   dimension figures)\n"
         "  --sxf-colors     colours other than ACI 1..9 as SXF extended colours (exact RGB)\n"
         "                   instead of the nearest of Jw_cad's pens 1..9\n"
         "  --layers MODE    auto (default) | order (DXF layers in order of first use) |\n"
@@ -100,7 +102,8 @@ int main(int argc, char** argv) {
         } else if (!std::strcmp(a, "--spline-tol")) {
             opt.spline_tol = std::atof(need(a));
             if (!(opt.spline_tol > 0)) { std::fprintf(stderr, "dxf2jww: --spline-tol needs a positive number\n"); return 2; }
-        } else if (!std::strcmp(a, "--sxf-colors")) opt.colors = jww::Dxf2JwwOptions::Sxf;
+        } else if (!std::strcmp(a, "--explode-dims")) opt.dims = false;
+        else if (!std::strcmp(a, "--sxf-colors")) opt.colors = jww::Dxf2JwwOptions::Sxf;
         else if (!std::strcmp(a, "--layers")) {
             std::string v = need(a);
             if (v == "auto") opt.layers = jww::Dxf2JwwOptions::Auto;

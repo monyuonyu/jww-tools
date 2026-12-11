@@ -22,7 +22,8 @@ constexpr double kPi = 3.14159265358979323846;
 
 // Jw_cad standard pen colours 1..9 -> AutoCAD Color Index.
 // 1 水色, 2 黒(白), 3 緑, 4 黄, 5 ピンク, 6 青, 7 深緑/シアン, 8 赤, 9 灰(補助線色)
-const int kPenAci[10] = {7, 4, 7, 3, 2, 6, 5, 4, 1, 8};
+// Pen 9 is ACI 9 (light grey), as Jw_cad's own DXF export writes it.
+const int kPenAci[10] = {7, 4, 7, 3, 2, 6, 5, 4, 1, 9};
 
 // Jw_cad standard line types 1..9 and their DXF names. Patterns are in paper millimetres
 // (positive = dash, negative = gap, 0 = dot) taken from Jw_cad's own DXF export.
@@ -801,6 +802,12 @@ private:
             case Kind::Solid: solid(e, c); break;
             case Kind::Block: insert(e, c, depth); break;
             case Kind::Dim:
+                if (o_.dim_entities && e.sub.size() >= 2 && e.sub[0].kind == Kind::Line && dimension(e, c)) break;
+                dim_parts(e, c, depth);
+                break;
+        }
+    }
+    void dim_parts(const Entity& e, const Ctx& c, int depth) {
                 for (size_t i = 0; i < e.sub.size(); i++) {
                     const Entity& s = e.sub[i];
                     if (i >= 2 && s.kind == Kind::Line && s.p[0].x == s.p[1].x && s.p[0].y == s.p[1].y) continue;  // unused aux line
@@ -810,8 +817,47 @@ private:
                     part.b.glayer = e.b.glayer;
                     emit(part, c, depth);
                 }
-                break;
+    }
+    // A Jw_cad dimension figure as a rotated DIMENSION: its parts are drawn by an anonymous *D
+    // block (written with the other blocks), the measurement is the figure's text as an override.
+    struct DimBlock { std::string name; Entity e; Ctx c; };
+    std::vector<DimBlock> dim_blocks_;
+    bool dimension(const Entity& e, const Ctx& c) {
+        const Entity& ln = e.sub[0];
+        Pt p0 = ln.p[0], p1 = ln.p[1];
+        double dx = p1.x - p0.x, dy = p1.y - p0.y, L = std::hypot(dx, dy);
+        if (!(L > 0)) return false;
+        Pt b0 = p0, b1 = p1;  // the measured points: the base points when the figure has them
+        if (e.sub.size() >= 8 && e.sub[6].kind == Kind::Point && e.sub[7].kind == Kind::Point) {
+            Pt q0 = e.sub[6].p[0], q1 = e.sub[7].p[0];
+            // a base point counts when it lies square to its end of the dimension line
+            auto square = [&](Pt q, Pt p) { return std::fabs((q.x - p.x) * dx + (q.y - p.y) * dy) < 1e-6 * L * std::max(1.0, std::hypot(q.x - p.x, q.y - p.y)); };
+            if (!(q0.x == q1.x && q0.y == q1.y) && square(q0, p0) && square(q1, p1)) { b0 = q0; b1 = q1; }
         }
+        const Entity& t = e.sub[1];
+        double ang = std::atan2(dy, dx);
+        Pt tm = {(p0.x + p1.x) / 2, (p0.y + p1.y) / 2};
+        if (t.kind == Kind::Text && !t.str.empty()) {
+            double ta = t.angle * kPi / 180, hh = t.size_y / 2;
+            tm = {(t.p[0].x + t.p[1].x) / 2 - std::sin(ta) * hh, (t.p[0].y + t.p[1].y) / 2 + std::cos(ta) * hh};
+        }
+        std::string name = "*D" + std::to_string(dim_blocks_.size() + 1);
+        common("DIMENSION", e.b, c, false);
+        sub("AcDbDimension");
+        g(2, name);
+        gd(10, X(c, p1.x)); gd(20, Y(c, p1.y)); gd(30, 0);
+        gd(11, X(c, tm.x)); gd(21, Y(c, tm.y)); gd(31, 0);
+        g(70, r12() ? 0 : 32);
+        if (t.kind == Kind::Text) gs(1, t.str);
+        g(3, "Standard");
+        sub("AcDbAlignedDimension");
+        gd(13, X(c, b0.x)); gd(23, Y(c, b0.y)); gd(33, 0);
+        gd(14, X(c, b1.x)); gd(24, Y(c, b1.y)); gd(34, 0);
+        double deg = norm_deg(ang * 180 / kPi);
+        if (deg != 0) gd(50, deg);
+        sub("AcDbRotatedDimension");
+        dim_blocks_.push_back({name, e, c});
+        return true;
     }
     // Jw_cad keeps some application settings as text figures placed at (0,-1000) on pen 9.
     static bool is_setting_text(const Entity& e) {
@@ -1023,6 +1069,30 @@ void Writer::run() {
         c.owner = rh;
         c.in_block = true;
         for (const auto& e : bd.ents) emit(e, c);  // may append to pending_
+        g(0, "ENDBLK");
+        handle(rh);
+        sub("AcDbEntity");
+        g(8, "0");
+        sub("AcDbBlockEnd");
+    }
+    for (size_t i = 0; i < dim_blocks_.size(); i++) {
+        const DimBlock& d = dim_blocks_[i];
+        std::string rh = hnd();
+        block_list.push_back(d.name);
+        br.push_back(rh);
+        g(0, "BLOCK");
+        handle(rh);
+        sub("AcDbEntity");
+        g(8, "0");
+        sub("AcDbBlockBegin");
+        g(2, d.name);
+        g(70, 1);  // anonymous
+        gd(10, 0); gd(20, 0); gd(30, 0);
+        g(3, d.name);
+        g(1, "");
+        Ctx c = d.c;
+        c.owner = rh;
+        dim_parts(d.e, c, 0);
         g(0, "ENDBLK");
         handle(rh);
         sub("AcDbEntity");
