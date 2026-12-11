@@ -22,7 +22,7 @@ constexpr double kPi = 3.14159265358979323846;
 
 // ---- colours -----------------------------------------------------------
 // Jw_cad pens 1..9 and the colours they stand for in DXF (jww2dxf writes pen n as ACI
-// 4, 7, 3, 2, 6, 5, 4, 1, 8). Pen 7 (dark cyan on screen) has no ACI of its own.
+// 4, 7, 3, 2, 6, 5, 4, 1, 9). Pen 7 (dark cyan on screen) has no ACI of its own.
 struct PenRgb { int pen; uint32_t rgb; };
 const PenRgb kPenRgb[] = {
     {1, 0x00FFFF}, {2, 0x000000}, {2, 0xFFFFFF}, {3, 0x00FF00}, {4, 0xFFFF00}, {5, 0xFF00FF},
@@ -1334,27 +1334,29 @@ private:
         long kind = r.integer(70) & 7;
         if (kind != 0 && kind != 1) return false;
         if (!r.has(13) || !r.has(14)) return false;
-        Aff o = c.m;
-        Pt d1 = o.ap({r.num(13), r.num(23)}), d2 = o.ap({r.num(14), r.num(24)}), p10 = o.ap({r.num(10), r.num(20)});
+        // the feet are found in WCS (where the dimension is square) and then mapped: a block
+        // inserted with unequal scales skews right angles
+        Pt w1 = {r.num(13), r.num(23)}, w2 = {r.num(14), r.num(24)}, w10 = {r.num(10), r.num(20)};
         Pt dir;
-        if (kind == 0) {
+        if (kind == 0) {  // 50: the angle in the dimension's OCS
             double a = r.num(50) * kPi / 180;
-            dir = o.vec({std::cos(a), std::sin(a)});
+            dir = ocs(extrusion(r), 0).vec({std::cos(a), std::sin(a)});
         } else {
-            dir = sub(d2, d1);
+            dir = sub(w2, w1);
         }
         double L = len2(dir);
         if (!(L > 0)) return false;
         dir = {dir.x / L, dir.y / L};
-        auto foot = [&](Pt p) { double t = dot2(sub(p, p10), dir); return Pt{p10.x + dir.x * t, p10.y + dir.y * t}; };
-        Pt a1 = foot(d1), a2 = foot(d2);
+        auto foot = [&](Pt p) { double t = dot2(sub(p, w10), dir); return Pt{w10.x + dir.x * t, w10.y + dir.y * t}; };
+        const Aff& o = c.m;
+        Pt d1 = o.ap(w1), d2 = o.ap(w2), a1 = o.ap(foot(w1)), a2 = o.ap(foot(w2));
         if (!(len2(sub(a2, a1)) > 0)) return false;
         // the text: the block's text figure (the measurement as drawn); else none is made up
         size_t ti = parts.size();
         for (size_t i = 0; i < parts.size(); i++)
             if (parts[i].kind == Kind::Text) { ti = i; break; }
         if (ti == parts.size()) return false;
-        // drop the block's own drawing of the dimension line and extension lines (they are now parts)
+        // drop the block's own drawing of the dimension line (it is now the figure's line)
         auto on = [&](const Entity& e, Pt p, Pt q) {
             auto close_to = [](Pt u, Pt v) { return len2(sub(u, v)) < 1e-6 * std::max(1.0, len2(u)); };
             auto inside = [&](Pt x) {
@@ -1380,7 +1382,7 @@ private:
         ln.b.flag = 0x2000;
         ln.p[0] = a1; ln.p[1] = a2;
         Entity tx = parts[ti];
-        tx.b.flag = 0x4000;
+        tx.b.flag |= 0x4000;
         // SXF mode 0 (Jw_cad's own dimensions): Jw_cad draws the line and the text only, so the
         // extension lines stay ordinary lines (below) and the aux lines are left empty
         Entity e1 = ln, e2 = ln;

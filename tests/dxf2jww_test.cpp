@@ -226,11 +226,44 @@ static void dimensions() {
     EXPECT(count(ex, Kind::Dim) == 0 && count(ex, Kind::Text) == 2 && count(ex, Kind::Line) == 4);
 }
 
+// A rotated dimension mirrored (extrusion -Z): 50 is the angle in its OCS, so 30 degrees there is
+// 150 degrees in WCS (audit 2026-12-11: the line was put at 30 degrees, elsewhere)
+static void mirrored_dimension() {
+    Dxf d = header("AC1015", 4);
+    double c30 = std::cos(kPi / 6), s30 = std::sin(kPi / 6);
+    d.g(0, "SECTION").g(2, "BLOCKS");
+    d.g(0, "BLOCK").g(8, "0").g(2, "*D1").g(70, 1).g(10, 0.0).g(20, 0.0);
+    d.g(0, "TEXT").g(8, "A").g(10, 0.0).g(20, 0.0).g(40, 2.5).g(1, "x").g(50, 150.0);
+    d.g(0, "ENDBLK");
+    d.g(0, "ENDSEC");
+    d.g(0, "SECTION").g(2, "ENTITIES");
+    // measured points (0,0) and (-80,10); the line through (0,20) at 150 degrees
+    d.g(0, "DIMENSION").g(8, "A").g(2, "*D1").g(10, 0.0).g(20, 20.0).g(11, 0.0).g(21, 20.0).g(70, 32)
+        .g(13, 0.0).g(23, 0.0).g(14, -80.0).g(24, 10.0).g(50, 30.0).g(210, 0.0).g(220, 0.0).g(230, -1.0);
+    d.g(0, "ENDSEC");
+    Dxf2JwwOptions opt;
+    opt.scale = 1;
+    opt.setting_texts = false;
+    Dxf2JwwReport rep;
+    Drawing dw = convert(d, opt, rep);
+    EXPECT(count(dw, Kind::Dim) == 1);
+    for (auto& e : dw.ents) {
+        if (e.kind != Kind::Dim) continue;
+        const Entity& ln = e.sub[0];
+        double dx = ln.p[1].x - ln.p[0].x, dy = ln.p[1].y - ln.p[0].y;
+        // along (-cos30, sin30): the cross product with it is 0
+        EXPECT(near(dx * s30 + dy * c30, 0, 1e-9));
+        // its length: the measured points projected on that direction
+        EXPECT(near(std::hypot(dx, dy), 80 * c30 + 10 * s30, 1e-9));
+    }
+}
+
 int main() {
     figures();
     blocks();
     symbol();
     dimensions();
+    mirrored_dimension();
     if (failures) std::fprintf(stderr, "%d failure(s)\n", failures);
     else std::puts("dxf2jww tests passed");
     return failures ? 1 : 0;
