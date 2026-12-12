@@ -13,7 +13,7 @@
 读取部分依据 Jw_cad 作者公开的格式说明（「Jw_cadのデータ形式」）和 MFC `CArchive` 的序列化规则编写，
 并与 Jw_cad 自身的 DXF 导出逐个图形进行了比对。
 
-它随 [freecad-ja-unified](https://github.com/monyuonyu/freecad-ja-unified) 一起发布，可以直接打开 `.jww`。
+它随 [freecad-plus](https://github.com/monyuonyu/freecad-plus) 一起发布，可以直接打开 `.jww`。
 
 ## 下载
 

@@ -13,7 +13,7 @@ Jw_cad は日本で広く使われている無料の 2D CAD で、会社の図�
 読み取り部分は、Jw_cad の作者が公開している「Jw_cadのデータ形式」と MFC の `CArchive` の保存形式から書きました。
 Jw_cad 自身の DXF 出力と、図形ごとに突き合わせて確かめています。
 
-[freecad-ja-unified](https://github.com/monyuonyu/freecad-ja-unified)（日本語化した FreeCAD）に同梱していて、`.jww` をそのまま開けます。
+[freecad-plus](https://github.com/monyuonyu/freecad-plus)（FreeCAD の改良版）に同梱していて、`.jww` をそのまま開けます。
 
 ## ダウンロード
 

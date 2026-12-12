@@ -13,7 +13,7 @@ Linux). The reader is written from the format description that Jw_cad's author p
 (`Jw_cadのデータ形式`) and the MFC `CArchive` serialization rules, and was checked figure
 by figure against Jw_cad's own DXF export.
 
-It is bundled with [freecad-ja-unified](https://github.com/monyuonyu/freecad-ja-unified),
+It is bundled with [freecad-plus](https://github.com/monyuonyu/freecad-plus),
 which opens `.jww` files directly.
 
 ## Download
